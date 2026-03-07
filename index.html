@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KANBAN - Task Command Center</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="tstyle.css" />
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    KANBAN
+  </div>
+  <div class="header-controls">
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="searchInput" placeholder="Search tasks..." oninput="renderBoard()" />
+    </div>
+    <select id="filterPriority" onchange="renderBoard()" class="btn" style="padding:7px 10px;cursor:pointer;">
+      <option value="">All priority</option>
+      <option value="high">High</option>
+      <option value="med">Medium</option>
+      <option value="low">Low</option>
+      <option value="none">None</option>
+    </select>
+    <button class="btn" onclick="openAddColumnModal()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+      Add Column
+    </button>
+    <button class="btn theme-btn" onclick="toggleTheme()" id="themeBtn" title="Toggle theme">Theme</button>
+  </div>
+</header>
+
+<div class="board-wrapper">
+  <div class="board" id="board"></div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="modal-overlay" id="taskModal" style="display:none;" onclick="closeTaskModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title" id="taskModalTitle">New Task</div>
+      <button class="modal-close" onclick="closeTaskModal()">X</button>
+    </div>
+    <div class="field">
+      <label>Title *</label>
+      <input type="text" id="taskTitle" placeholder="What needs to be done?" maxlength="120" />
+    </div>
+    <div class="field">
+      <label>Description</label>
+      <textarea id="taskDesc" rows="3" placeholder="Optional details..."></textarea>
+    </div>
+    <div class="field">
+      <label>Priority</label>
+      <select id="taskPriority">
+        <option value="none">None</option>
+        <option value="low">Low</option>
+        <option value="med">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeTaskModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTask()">Save Task</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal-overlay" id="columnModal" style="display:none;" onclick="closeColumnModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">New Column</div>
+      <button class="modal-close" onclick="closeColumnModal()">X</button>
+    </div>
+    <div class="field">
+      <label>Column Name *</label>
+      <input type="text" id="colName" placeholder="e.g. Review, Blocked..." maxlength="40" />
+    </div>
+    <div class="field">
+      <label>Accent Color</label>
+      <div class="color-swatches" id="colorSwatches"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeColumnModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveColumn()">Add Column</button>
+    </div>
+  </div>
+</div>
+
+<script src="tscript.js"></script>
+</body>
+</html>
