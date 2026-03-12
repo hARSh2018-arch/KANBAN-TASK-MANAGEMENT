@@ -1,263 +1,440 @@
-const STORAGE_KEY = "kanban_tasks_v1";
-const THEME_KEY = "kanban_theme_v1";
 
-const state = {
-  tasks: [],
-  editingId: null,
-  search: "",
-};
+const COLORS = ['#4f8ef7','#f7a94f','#4ff7a9','#c44ff7','#f74f6a','#4fd4f7','#f7f74f','#f74fc4'];
+let selectedColor = COLORS[0];
 
-const modalBackdrop = document.getElementById("modalBackdrop");
-const openModalBtn = document.getElementById("openModalBtn");
-const closeModalBtn = document.getElementById("closeModalBtn");
-const cancelBtn = document.getElementById("cancelBtn");
-const taskForm = document.getElementById("taskForm");
-const modalTitle = document.getElementById("modalTitle");
-const taskTitleInput = document.getElementById("taskTitle");
-const taskDescriptionInput = document.getElementById("taskDescription");
-const taskPriorityInput = document.getElementById("taskPriority");
-const searchInput = document.getElementById("searchInput");
-const themeToggle = document.getElementById("themeToggle");
+const defaultColumns = [
+  { id: 'todo',       name: 'Todo',        color: '#4f8ef7' },
+  { id: 'inprogress', name: 'In Progress', color: '#f7a94f' },
+  { id: 'done',       name: 'Done',        color: '#4ff7a9' },
+];
 
-const columns = {
-  todo: document.getElementById("todo"),
-  "in-progress": document.getElementById("in-progress"),
-  done: document.getElementById("done"),
-};
+const defaultTasks = [
+  { id: uid(), title: 'Design system setup',  desc: 'Configure color tokens and typography scale.', priority: 'high', colId: 'todo',       created: Date.now() - 86400000*2 },
+  { id: uid(), title: 'API integration',       desc: 'Connect frontend to backend endpoints.',        priority: 'med',  colId: 'inprogress', created: Date.now() - 86400000 },
+  { id: uid(), title: 'Write unit tests',      desc: 'Coverage for core utility functions.',          priority: 'low',  colId: 'todo',       created: Date.now() - 86400000 },
+  { id: uid(), title: 'Deploy to staging',     desc: '',                                              priority: 'none', colId: 'done',       created: Date.now() - 3600000 },
+];
 
-const counts = {
-  todo: document.getElementById("count-todo"),
-  "in-progress": document.getElementById("count-in-progress"),
-  done: document.getElementById("count-done"),
-};
+let state = loadState();
+let dragTaskId     = null;
+let taskModalMode  = null; 
+let taskModalColId = null;
+let taskModalTaskId = null;
 
-const loadTasks = () => {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) return [];
+function uid() {
+  return '_' + Math.random().toString(36).slice(2, 11);
+}
+
+function loadState() {
   try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
+    const saved = localStorage.getItem('kanban_state_v2');
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return { columns: defaultColumns, tasks: defaultTasks, theme: 'dark', preview: 'desktop' };
+}
 
-const saveTasks = () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasks));
-};
+function saveState() {
+  try { localStorage.setItem('kanban_state_v2', JSON.stringify(state)); } catch (e) {}
+}
 
-const openModal = (mode, task = null) => {
-  state.editingId = mode === "edit" && task ? task.id : null;
-  modalTitle.textContent = mode === "edit" ? "Edit Task" : "Add New Task";
-  taskForm.reset();
-  if (task) {
-    taskTitleInput.value = task.title;
-    taskDescriptionInput.value = task.description || "";
-    taskPriorityInput.value = task.priority || "medium";
-  }
-  modalBackdrop.classList.add("show");
-  modalBackdrop.setAttribute("aria-hidden", "false");
-  taskTitleInput.focus();
-};
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', state.theme === 'light' ? 'light' : '');
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.textContent = state.theme === 'light' ? 'Dark' : 'Light';
+  themeBtn.title = state.theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+}
 
-const closeModal = () => {
-  modalBackdrop.classList.remove("show");
-  modalBackdrop.setAttribute("aria-hidden", "true");
-  state.editingId = null;
-  taskForm.reset();
-};
-
-const createTaskCard = (task) => {
-  const card = document.createElement("article");
-  card.className = "task-card";
-  card.draggable = true;
-  card.dataset.id = task.id;
-
-  const top = document.createElement("div");
-  top.className = "task-top";
-
-  const title = document.createElement("div");
-  title.className = "task-title";
-  title.textContent = task.title;
-
-  const badge = document.createElement("span");
-  badge.className = `task-badge priority-${task.priority}`;
-  badge.textContent = task.priority;
-
-  top.appendChild(title);
-  top.appendChild(badge);
-
-  const desc = document.createElement("p");
-  desc.className = "task-desc";
-  desc.textContent = task.description || "No description provided.";
-
-  const actions = document.createElement("div");
-  actions.className = "task-actions";
-
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.textContent = "Edit";
-  editBtn.addEventListener("click", () => openModal("edit", task));
-
-  const deleteBtn = document.createElement("button");
-  deleteBtn.type = "button";
-  deleteBtn.textContent = "Delete";
-  deleteBtn.addEventListener("click", () => deleteTask(task.id));
-
-  actions.appendChild(editBtn);
-  actions.appendChild(deleteBtn);
-
-  card.appendChild(top);
-  card.appendChild(desc);
-  card.appendChild(actions);
-
-  card.addEventListener("dragstart", (event) => {
-    card.classList.add("dragging");
-    event.dataTransfer.setData("text/plain", task.id);
-  });
-
-  card.addEventListener("dragend", () => {
-    card.classList.remove("dragging");
-  });
-
-  return card;
-};
-
-const renderBoard = () => {
-  const query = state.search.trim().toLowerCase();
-  const filtered = state.tasks.filter((task) => {
-    if (!query) return true;
-    const haystack = `${task.title} ${task.description || ""}`.toLowerCase();
-    return haystack.includes(query);
-  });
-
-  Object.keys(columns).forEach((status) => {
-    const column = columns[status];
-    column.innerHTML = "";
-    const tasks = filtered.filter((task) => task.status === status);
-    counts[status].textContent = tasks.length;
-    if (tasks.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = query
-        ? "No tasks match your search."
-        : "No tasks here yet.";
-      column.appendChild(empty);
-      return;
-    }
-    tasks.forEach((task) => column.appendChild(createTaskCard(task)));
-  });
-};
-
-const addTask = (task) => {
-  state.tasks.unshift(task);
-  saveTasks();
-  renderBoard();
-};
-
-const updateTask = (id, updates) => {
-  state.tasks = state.tasks.map((task) =>
-    task.id === id ? { ...task, ...updates } : task
-  );
-  saveTasks();
-  renderBoard();
-};
-
-const deleteTask = (id) => {
-  const task = state.tasks.find((item) => item.id === id);
-  const ok = window.confirm(`Delete "${task?.title || "this task"}"?`);
-  if (!ok) return;
-  state.tasks = state.tasks.filter((item) => item.id !== id);
-  saveTasks();
-  renderBoard();
-};
-
-const handleDrop = (status, event) => {
-  event.preventDefault();
-  const id = event.dataTransfer.getData("text/plain");
-  const task = state.tasks.find((item) => item.id === id);
-  if (!task || task.status === status) return;
-  updateTask(id, { status });
-};
-
-const initDragAndDrop = () => {
-  Object.keys(columns).forEach((status) => {
-    const column = columns[status];
-    column.addEventListener("dragover", (event) => {
-      event.preventDefault();
-      column.classList.add("drag-over");
-    });
-    column.addEventListener("dragleave", () => {
-      column.classList.remove("drag-over");
-    });
-    column.addEventListener("drop", (event) => {
-      column.classList.remove("drag-over");
-      handleDrop(status, event);
-    });
-  });
-};
-
-const applyTheme = (theme) => {
-  if (theme === "dark") {
-    document.body.setAttribute("data-theme", "dark");
-    themeToggle.setAttribute("aria-pressed", "true");
+function applyPreview() {
+  const previewBtn = document.getElementById('previewBtn');
+  const mode = state.preview || 'desktop';
+  if (mode === 'desktop') {
+    document.documentElement.removeAttribute('data-preview');
   } else {
-    document.body.removeAttribute("data-theme");
-    themeToggle.setAttribute("aria-pressed", "false");
+    document.documentElement.setAttribute('data-preview', mode);
   }
-  localStorage.setItem(THEME_KEY, theme);
-};
+  const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+  previewBtn.textContent = `Preview: ${label}`;
+  previewBtn.title = `Preview ${label} layout`;
+}
 
-const initTheme = () => {
-  const saved = localStorage.getItem(THEME_KEY) || "light";
-  applyTheme(saved);
-};
+function togglePreview() {
+  const order = ['desktop', 'tablet', 'mobile'];
+  const idx = order.indexOf(state.preview || 'desktop');
+  state.preview = order[(idx + 1) % order.length];
+  applyPreview();
+  saveState();
+}
 
-const init = () => {
-  state.tasks = loadTasks();
-  initTheme();
-  renderBoard();
-  initDragAndDrop();
-};
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  applyTheme();
+  saveState();
+}
 
-openModalBtn.addEventListener("click", () => openModal("create"));
-closeModalBtn.addEventListener("click", closeModal);
-cancelBtn.addEventListener("click", closeModal);
-modalBackdrop.addEventListener("click", (event) => {
-  if (event.target === modalBackdrop) closeModal();
-});
+function getFilteredTasks(colId) {
+  const q   = document.getElementById('searchInput').value.trim().toLowerCase();
+  const pri = document.getElementById('filterPriority').value;
+  return state.tasks.filter(t => {
+    if (t.colId !== colId) return false;
+    if (q && !t.title.toLowerCase().includes(q) && !(t.desc || '').toLowerCase().includes(q)) return false;
+    if (pri && t.priority !== pri) return false;
+    return true;
+  });
+}
 
-taskForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const title = taskTitleInput.value.trim();
-  const description = taskDescriptionInput.value.trim();
-  const priority = taskPriorityInput.value;
 
-  if (!title) return;
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
 
-  if (state.editingId) {
-    updateTask(state.editingId, { title, description, priority });
+  state.columns.forEach(col => {
+    board.appendChild(renderColumn(col));
+  });
+
+  const addColCard = document.createElement('div');
+  addColCard.className = 'add-column-card';
+  addColCard.innerHTML = `
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    <span>Add Column</span>
+  `;
+  addColCard.onclick = openAddColumnModal;
+  board.appendChild(addColCard);
+}
+
+function renderColumn(col) {
+  const tasks      = getFilteredTasks(col.id);
+  const totalCount = state.tasks.filter(t => t.colId === col.id).length;
+
+  const el = document.createElement('div');
+  el.className     = 'column';
+  el.dataset.colId = col.id;
+  el.style.setProperty('--col-accent', col.color);
+
+  el.addEventListener('dragover',  onColDragOver);
+  el.addEventListener('dragleave', onColDragLeave);
+  el.addEventListener('drop',      onColDrop);
+
+
+  const hdr = document.createElement('div');
+  hdr.className = 'col-header';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'col-title-wrap';
+
+  const dot = document.createElement('div');
+  dot.className    = 'col-indicator';
+  dot.style.background = col.color;
+
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = col.name;
+  nameSpan.style.cursor = 'pointer';
+  nameSpan.title  = 'Click to rename';
+  nameSpan.onclick = () => startRenameColumn(col.id, nameSpan);
+
+  titleWrap.appendChild(dot);
+  titleWrap.appendChild(nameSpan);
+
+  const badge = document.createElement('div');
+  badge.className   = 'col-badge';
+  badge.textContent = totalCount;
+
+  const actions = document.createElement('div');
+  actions.className = 'col-actions';
+  actions.innerHTML = `
+    <button class="col-btn danger" title="Delete column" onclick="deleteColumn('${col.id}')">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="3 6 5 6 21 6"/>
+        <path d="M19 6l-1 14H6L5 6"/>
+        <path d="M10 11v6M14 11v6"/>
+        <path d="M9 6V4h6v2"/>
+      </svg>
+    </button>
+  `;
+
+  hdr.appendChild(titleWrap);
+  hdr.appendChild(badge);
+  hdr.appendChild(actions);
+
+  const taskList = document.createElement('div');
+  taskList.className     = 'col-tasks';
+  taskList.dataset.colId = col.id;
+
+  if (tasks.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    const hasFilter = document.getElementById('searchInput').value || document.getElementById('filterPriority').value;
+    empty.innerHTML = `
+      <div class="empty-state-icon">${hasFilter ? 'SEARCH' : 'TASKS'}</div>
+      ${hasFilter ? 'No matching tasks' : 'Drop tasks here<br>or add a new one'}
+    `;
+    taskList.appendChild(empty);
   } else {
-    addTask({
-      id: crypto.randomUUID(),
-      title,
-      description,
-      status: "todo",
-      priority,
-      createdAt: new Date().toISOString(),
-    });
+    tasks.forEach(task => taskList.appendChild(renderTaskCard(task, col.color)));
   }
-  closeModal();
-});
 
-searchInput.addEventListener("input", (event) => {
-  state.search = event.target.value;
+  const footer = document.createElement('div');
+  footer.className = 'col-footer';
+  footer.innerHTML = `
+    <button class="add-task-btn" onclick="openAddTaskModal('${col.id}')">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      Add task
+    </button>
+  `;
+
+  el.appendChild(hdr);
+  el.appendChild(taskList);
+  el.appendChild(footer);
+  return el;
+}
+
+function renderTaskCard(task, colColor) {
+  const el = document.createElement('div');
+  el.className       = 'task-card';
+  el.draggable       = true;
+  el.dataset.taskId  = task.id;
+  el.style.setProperty('--col-accent', colColor);
+
+  el.addEventListener('dragstart', onTaskDragStart);
+  el.addEventListener('dragend',   onTaskDragEnd);
+
+  const priClass = { high: 'pri-high', med: 'pri-med', low: 'pri-low', none: 'pri-none' };
+  const priLabel = { high: 'High',     med: 'Medium',  low: 'Low',     none: '-' };
+  const date     = new Date(task.created).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  el.innerHTML = `
+    <div class="card-top">
+      <div class="card-title">${escHtml(task.title)}</div>
+      <div class="card-actions">
+        <button class="card-btn" title="Edit" onclick="openEditTaskModal('${task.id}')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
+        </button>
+        <button class="card-btn del" title="Delete" onclick="deleteTask('${task.id}')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14H6L5 6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    ${task.desc ? `<div class="card-desc">${escHtml(task.desc)}</div>` : ''}
+    <div class="card-footer">
+      <span class="priority-tag ${priClass[task.priority]}">${priLabel[task.priority]}</span>
+      <span class="card-date">${date}</span>
+    </div>
+  `;
+  return el;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// DRAG & DROP
+function onTaskDragStart(e) {
+  dragTaskId = e.currentTarget.dataset.taskId;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function onTaskDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.column.drag-over').forEach(c => c.classList.remove('drag-over'));
+  dragTaskId = null;
+}
+
+function onColDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+
+function onColDragLeave(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) {
+    e.currentTarget.classList.remove('drag-over');
+  }
+}
+
+function onColDrop(e) {
+  e.preventDefault();
+  const col = e.currentTarget;
+  col.classList.remove('drag-over');
+  if (!dragTaskId) return;
+
+  const task     = state.tasks.find(t => t.id === dragTaskId);
+  if (!task) return;
+
+  const newColId = col.dataset.colId;
+  if (task.colId === newColId) return;
+
+  const newCol   = state.columns.find(c => c.id === newColId);
+  task.colId     = newColId;
+  saveState();
   renderBoard();
+  toast(`Moved to "${newCol ? newCol.name : newColId}"`);
+}
+
+// TASK MODAL
+function openAddTaskModal(colId) {
+  taskModalMode  = 'add';
+  taskModalColId = colId;
+  taskModalTaskId = null;
+  document.getElementById('taskModalTitle').textContent = 'New Task';
+  document.getElementById('taskTitle').value    = '';
+  document.getElementById('taskDesc').value     = '';
+  document.getElementById('taskPriority').value = 'none';
+  document.getElementById('taskModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('taskTitle').focus(), 50);
+}
+
+function openEditTaskModal(taskId) {
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  taskModalMode   = 'edit';
+  taskModalTaskId = taskId;
+  document.getElementById('taskModalTitle').textContent = 'Edit Task';
+  document.getElementById('taskTitle').value    = task.title;
+  document.getElementById('taskDesc').value     = task.desc || '';
+  document.getElementById('taskPriority').value = task.priority || 'none';
+  document.getElementById('taskModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('taskTitle').focus(), 50);
+}
+
+function closeTaskModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('taskModal').style.display = 'none';
+}
+
+function saveTask() {
+  const title = document.getElementById('taskTitle').value.trim();
+  if (!title) { document.getElementById('taskTitle').focus(); return; }
+  const desc     = document.getElementById('taskDesc').value.trim();
+  const priority = document.getElementById('taskPriority').value;
+
+  if (taskModalMode === 'add') {
+    state.tasks.push({ id: uid(), title, desc, priority, colId: taskModalColId, created: Date.now() });
+    toast('Task created');
+  } else {
+    const task = state.tasks.find(t => t.id === taskModalTaskId);
+    if (task) { task.title = title; task.desc = desc; task.priority = priority; }
+    toast('Task updated');
+  }
+
+  saveState();
+  renderBoard();
+  document.getElementById('taskModal').style.display = 'none';
+}
+
+function deleteTask(taskId) {
+  state.tasks = state.tasks.filter(t => t.id !== taskId);
+  saveState();
+  renderBoard();
+  toast('Task deleted');
+}
+
+// COLUMN MODAL
+function openAddColumnModal() {
+  selectedColor = COLORS[0];
+  document.getElementById('colName').value = '';
+  renderSwatches();
+  document.getElementById('columnModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('colName').focus(), 50);
+}
+
+function closeColumnModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('columnModal').style.display = 'none';
+}
+
+function renderSwatches() {
+  const wrap = document.getElementById('colorSwatches');
+  wrap.innerHTML = '';
+  COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className        = 'swatch' + (c === selectedColor ? ' selected' : '');
+    s.style.background = c;
+    s.onclick          = () => { selectedColor = c; renderSwatches(); };
+    wrap.appendChild(s);
+  });
+}
+
+function saveColumn() {
+  const name = document.getElementById('colName').value.trim();
+  if (!name) { document.getElementById('colName').focus(); return; }
+  state.columns.push({ id: uid(), name, color: selectedColor });
+  saveState();
+  renderBoard();
+  document.getElementById('columnModal').style.display = 'none';
+  toast(`Column "${name}" added`);
+}
+
+function deleteColumn(colId) {
+  const col       = state.columns.find(c => c.id === colId);
+  const taskCount = state.tasks.filter(t => t.colId === colId).length;
+  if (taskCount > 0 && !confirm(`Delete "${col.name}" and its ${taskCount} task(s)?`)) return;
+  state.columns = state.columns.filter(c => c.id !== colId);
+  state.tasks   = state.tasks.filter(t => t.colId !== colId);
+  saveState();
+  renderBoard();
+  toast('Column deleted');
+}
+
+// RENAME COLUMN
+function startRenameColumn(colId, nameSpan) {
+  const col = state.columns.find(c => c.id === colId);
+  const inp = document.createElement('input');
+  inp.type      = 'text';
+  inp.className = 'col-name-input';
+  inp.value     = col.name;
+  nameSpan.replaceWith(inp);
+  inp.focus();
+  inp.select();
+
+  const finish = () => {
+    const v = inp.value.trim();
+    if (v) col.name = v;
+    saveState();
+    renderBoard();
+  };
+  inp.onblur   = finish;
+  inp.onkeydown = e => {
+    if (e.key === 'Enter')  { e.preventDefault(); finish(); }
+    if (e.key === 'Escape') { renderBoard(); }
+  };
+}
+
+// TOAST
+function toast(msg) {
+  const container = document.getElementById('toastContainer');
+  const el        = document.createElement('div');
+  el.className    = 'toast';
+  el.innerHTML    = `<span>*</span> ${msg}`;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+// KEYBOARD SHORTCUTS
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.getElementById('taskModal').style.display   = 'none';
+    document.getElementById('columnModal').style.display = 'none';
+  }
+  if (e.key === 'Enter' && document.getElementById('taskModal').style.display !== 'none') {
+    if (document.activeElement.tagName !== 'TEXTAREA') saveTask();
+  }
 });
 
-themeToggle.addEventListener("click", () => {
-  const isDark = document.body.getAttribute("data-theme") === "dark";
-  applyTheme(isDark ? "light" : "dark");
-});
-
-init();
+// INIT
+applyTheme();
+applyPreview();
+renderBoard();
