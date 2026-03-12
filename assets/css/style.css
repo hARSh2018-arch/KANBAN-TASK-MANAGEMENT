@@ -35,6 +35,16 @@
   --card-shadow: 0 2px 12px rgba(0,0,0,0.1);
 }
 
+html[data-preview="tablet"] {
+  --col-w: 280px;
+  --page-pad: 16px;
+}
+
+html[data-preview="mobile"] {
+  --col-w: 250px;
+  --page-pad: 12px;
+}
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 14px; }
 
@@ -424,3 +434,31 @@ select option { background: var(--surface2); }
   .card-title { font-size: 0.82rem; }
   .card-desc { font-size: 0.75rem; }
 }
+
+html[data-preview="tablet"] .header-controls { gap: 8px; }
+html[data-preview="tablet"] .board { gap: 14px; }
+
+html[data-preview="mobile"] header {
+  padding: 12px var(--page-pad);
+  align-items: flex-start;
+}
+html[data-preview="mobile"] .logo { width: 100%; }
+html[data-preview="mobile"] .header-controls {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+}
+html[data-preview="mobile"] .search-wrap,
+html[data-preview="mobile"] input[type="search"],
+html[data-preview="mobile"] select,
+html[data-preview="mobile"] .btn {
+  width: 100%;
+}
+html[data-preview="mobile"] .search-wrap svg { left: 12px; }
+html[data-preview="mobile"] input[type="search"] { padding-left: 36px; }
+html[data-preview="mobile"] .theme-btn { width: 100%; }
+html[data-preview="mobile"] .board-wrapper { padding: 16px var(--page-pad); }
+html[data-preview="mobile"] .modal { padding: 20px; }
+html[data-preview="mobile"] .toast-container { right: 12px; left: 12px; bottom: 12px; }
+html[data-preview="mobile"] .card-title { font-size: 0.82rem; }
+html[data-preview="mobile"] .card-desc { font-size: 0.75rem; }

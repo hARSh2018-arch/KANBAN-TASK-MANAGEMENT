@@ -30,7 +30,7 @@ function loadState() {
     const saved = localStorage.getItem('kanban_state_v2');
     if (saved) return JSON.parse(saved);
   } catch (e) {}
-  return { columns: defaultColumns, tasks: defaultTasks, theme: 'dark' };
+  return { columns: defaultColumns, tasks: defaultTasks, theme: 'dark', preview: 'desktop' };
 }
 
 function saveState() {
@@ -42,6 +42,27 @@ function applyTheme() {
   const themeBtn = document.getElementById('themeBtn');
   themeBtn.textContent = state.theme === 'light' ? 'Dark' : 'Light';
   themeBtn.title = state.theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+}
+
+function applyPreview() {
+  const previewBtn = document.getElementById('previewBtn');
+  const mode = state.preview || 'desktop';
+  if (mode === 'desktop') {
+    document.documentElement.removeAttribute('data-preview');
+  } else {
+    document.documentElement.setAttribute('data-preview', mode);
+  }
+  const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+  previewBtn.textContent = `Preview: ${label}`;
+  previewBtn.title = `Preview ${label} layout`;
+}
+
+function togglePreview() {
+  const order = ['desktop', 'tablet', 'mobile'];
+  const idx = order.indexOf(state.preview || 'desktop');
+  state.preview = order[(idx + 1) % order.length];
+  applyPreview();
+  saveState();
 }
 
 function toggleTheme() {
@@ -415,4 +436,5 @@ document.addEventListener('keydown', e => {
 
 // INIT
 applyTheme();
+applyPreview();
 renderBoard();
